@@ -391,9 +391,62 @@ BrowseFile(*) {
 
 BrowseDir(*) {
     global EditGui
-    selDir := DirSelect(, "选择工作目录", 3)
+
+    ; 起始目录:
+    ;   1) 工作目录有值 -> 用它; 若该目录不存在, 逐级向上取"最后一个存在的目录"
+    ;   2) 工作目录为空 -> 用"文件路径"所在目录(同样保证取到存在的目录)
+    startDir := ""
+
+    wd := Trim(EditGui["EditWorkdir"].Value)
+    if (wd != "")
+        startDir := NearestExistingDir(wd)
+
+    if (startDir = "") {
+        filePath := Trim(EditGui["EditFile"].Value)
+        if (filePath != "") {
+            filePath := Trim(filePath, Chr(34))   ; 去掉可能带的引号(Chr(34)=双引号)
+            SplitPath(filePath, , &fileDir)        ; 提取文件所在目录
+            if (fileDir != "")
+                startDir := NearestExistingDir(fileDir)
+        }
+    }
+
+    ; 目录存在才作为起始位置传入(前缀 * 表示允许向上导航), 否则让对话框用默认目录
+    startParam := (startDir != "") ? "*" . startDir : ""
+    selDir := DirSelect(startParam, 3, "选择工作目录")
     if (selDir != "")
         EditGui["EditWorkdir"].Value := selDir
+}
+
+; 返回"最后一个存在的目录": 从给定路径开始, 若不存在则逐级向上, 直到找到存在的目录(最坏到盘符根 C:\)
+; 一直都不存在(理论上盘符根总会存在)则返回空字符串
+NearestExistingDir(path) {
+    p := Trim(path)
+    p := Trim(p, Chr(34))
+    p := StrReplace(p, "/", "\")            ; 统一用反斜杠(Windows 路径)
+    ; 去掉末尾多余的反斜杠(保留盘符根, 如 C:\)
+    while (StrLen(p) > 1) {
+        last := SubStr(p, StrLen(p), 1)
+        if (last != "\")
+            break
+        isDriveRoot := (StrLen(p) = 3 && SubStr(p, 2, 1) = ":")   ; 形如 C:\
+        if (isDriveRoot || p = "\")
+            break
+        p := SubStr(p, 1, StrLen(p) - 1)
+    }
+    ; 逐级向上找第一个存在的目录
+    loop {
+        if (p = "")
+            return ""
+        if DirExist(p)
+            return p
+        SplitPath(p, , &parent)              ; 取上一级目录(不含末尾反斜杠)
+        if (StrLen(parent) = 2 && SubStr(parent, 2, 1) = ":")
+            parent .= "\"                   ; 盘符根 "C:" -> "C:\"
+        if (parent = "" || parent = p)
+            return ""                        ; 已到顶仍不存在
+        p := parent
+    }
 }
 
 EditOk(*) {
