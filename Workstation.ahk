@@ -117,6 +117,9 @@ SetupTray() {
     TraySetIcon(A_WinDir . "\System32\imageres.dll", 109)
     A_TrayMenu.Add("打开工作站(&O)", ShowMainGui)
     A_TrayMenu.Add()
+    A_TrayMenu.Add("窗口信息 (Window Spy)", OpenWindowSpy)
+    A_TrayMenu.Add("脚本主窗口 (调试)", ShowScriptMainWindow)
+    A_TrayMenu.Add()
     A_TrayMenu.Add("重新加载(&R)", ReloadScript)
     A_TrayMenu.Add()
     A_TrayMenu.Add("退出(&X)", (*) => ExitApp())
@@ -295,3 +298,40 @@ ReloadScript(*) {
 }
 
 
+
+
+; ============================================================
+;  托盘右键菜单扩展: Window Spy / 脚本主窗口
+; ============================================================
+
+; 打开 AutoHotkey 自带的 Window Spy (随 AHK 附带的 WindowSpy.ahk)
+OpenWindowSpy(*) {
+    SplitPath(A_AhkPath, , &ahkDir)
+    candidates := [ahkDir . "\WindowSpy.ahk", ahkDir . "\..\WindowSpy.ahk", A_ProgramFiles . "\AutoHotkey\WindowSpy.ahk"]
+    winSpy := ""
+    for i, p in candidates {
+        if FileExist(p) {
+            winSpy := p
+            break
+        }
+    }
+    if (winSpy = "") {
+        MsgBox("未找到 WindowSpy.ahk。`n已尝试在 AutoHotkey 安装目录中查找。`n`n也可从「开始菜单 → AutoHotkey → Window Spy」直接打开。", "Window Spy", 48)
+        return
+    }
+    try {
+        Run('"' . A_AhkPath . '" "' . winSpy . '"')
+    } catch as e {
+        MsgBox("启动 Window Spy 失败:`n" . e.Message, "Window Spy", 48)
+    }
+}
+
+; 打开脚本主窗口 (即双击托盘图标弹出的那个调试窗口)
+ShowScriptMainWindow(*) {
+    try {
+        WinShow("ahk_id " . A_ScriptHwnd)
+        WinActivate("ahk_id " . A_ScriptHwnd)
+    } catch as e {
+        MsgBox("无法打开脚本主窗口:`n" . e.Message, "脚本主窗口", 48)
+    }
+}
